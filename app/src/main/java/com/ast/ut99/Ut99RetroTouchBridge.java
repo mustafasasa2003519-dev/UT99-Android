@@ -49,6 +49,9 @@ final class Ut99RetroTouchBridge {
     private static final String ACTION_JUMP = "jump";
     private static final String ACTION_CROUCH = "crouch";
     private static final String ACTION_NEXT_WEAPON = "weapon_next";
+    private static final String ACTION_FEIGN_DEATH = "feign_death";
+    private static final String ACTION_SAY = "say";
+    private static final String ACTION_TEAM_SAY = "team_say";
     private static final String ACTION_MENU = "menu";
     private static final String ACTION_MENU_OK = "menu_ok";
     private static final String ACTION_MENU_BACK = "menu_back";
@@ -93,6 +96,7 @@ final class Ut99RetroTouchBridge {
 
         registerActions();
         applyButtonShapes();
+        migrateSavedGameplayLayout();
         view.setGameplayLayout(buildGameplayLayout());
         view.setNavigationLayout(buildNavigationLayout());
         view.setListener(new RetroTouchAdapter() {
@@ -256,9 +260,60 @@ final class Ut99RetroTouchBridge {
         view.registerAction(ACTION_JUMP, "Jump");
         view.registerAction(ACTION_CROUCH, "Crouch");
         view.registerAction(ACTION_NEXT_WEAPON, "Next\nWeapon");
+        view.registerAction(ACTION_FEIGN_DEATH, "Feign\nDeath");
+        view.registerAction(ACTION_SAY, "Say");
+        view.registerAction(ACTION_TEAM_SAY, "Team\nSay");
         view.registerAction(ACTION_MENU, "Menu");
         view.registerAction(ACTION_MENU_OK, "OK");
         view.registerAction(ACTION_MENU_BACK, "Back");
+    }
+
+    private void migrateSavedGameplayLayout() {
+        android.content.SharedPreferences preferences =
+                host.getSharedPreferences("retrotouch_layouts", android.content.Context.MODE_PRIVATE);
+        String key = "layout_" + GAMEPLAY_LAYOUT_ID;
+        String savedJson = preferences.getString(key, null);
+        if (savedJson == null) return;
+
+        try {
+            RetroTouchLayout saved = RetroTouchLayout.fromJson(savedJson);
+            if (!GAMEPLAY_LAYOUT_ID.equals(saved.getGameId())) return;
+            List<RetroTouchControl> controls = new ArrayList<RetroTouchControl>(saved.getControls());
+            Set<String> existingIds = new HashSet<String>();
+            int buttonCount = 0;
+            for (RetroTouchControl control : controls) {
+                existingIds.add(control.getId());
+                if (control.getType() == RetroTouchControl.Type.BUTTON) {
+                    buttonCount++;
+                }
+            }
+
+            boolean changed = false;
+            for (RetroTouchControl control : buildGameplayLayout().getControls()) {
+                if (!isNewGameplayControl(control.getId()) || existingIds.contains(control.getId())) continue;
+                if (buttonCount >= RetroTouchLayout.MAX_BUTTONS) {
+                    Log.w(TAG, "Saved gameplay layout is full; could not add all new touch actions");
+                    break;
+                }
+                controls.add(control.copy());
+                existingIds.add(control.getId());
+                buttonCount++;
+                changed = true;
+            }
+            if (changed) {
+                RetroTouchLayout migrated = new RetroTouchLayout(GAMEPLAY_LAYOUT_ID, controls);
+                preferences.edit().putString(key, migrated.toJson()).apply();
+                Log.i(TAG, "Added new touch actions to the saved gameplay layout");
+            }
+        } catch (org.json.JSONException e) {
+            Log.w(TAG, "Ignoring invalid saved gameplay layout during touch action migration", e);
+        }
+    }
+
+    private boolean isNewGameplayControl(String controlId) {
+        return "feign_death_button".equals(controlId)
+                || "say_button".equals(controlId)
+                || "team_say_button".equals(controlId);
     }
 
     private void applyButtonShapes() {
@@ -289,6 +344,12 @@ final class Ut99RetroTouchBridge {
                 "jump_button", ACTION_JUMP, "Jump", 0.73f, 0.87f, 0.120f));
         controls.add(RetroTouchControl.button(
                 "crouch_button", ACTION_CROUCH, "Crouch", 0.86f, 0.91f, 0.105f));
+        controls.add(RetroTouchControl.button(
+                "feign_death_button", ACTION_FEIGN_DEATH, "Feign\nDeath", 0.24f, 0.18f, 0.105f));
+        controls.add(RetroTouchControl.button(
+                "say_button", ACTION_SAY, "Say", 0.43f, 0.18f, 0.095f));
+        controls.add(RetroTouchControl.button(
+                "team_say_button", ACTION_TEAM_SAY, "Team\nSay", 0.60f, 0.18f, 0.105f));
         controls.add(RetroTouchControl.button(
                 "menu_button", ACTION_MENU, "Menu", 0.075f, 0.095f, 0.085f));
 
@@ -352,6 +413,12 @@ final class Ut99RetroTouchBridge {
             sendTouchButton(97, pressed);  // KEYCODE_BUTTON_B
         } else if (ACTION_NEXT_WEAPON.equals(actionId)) {
             sendTouchButton(103, pressed); // KEYCODE_BUTTON_R1
+        } else if (ACTION_FEIGN_DEATH.equals(actionId)) {
+            sendTouchButton(android.view.KeyEvent.KEYCODE_F, pressed);
+        } else if (ACTION_SAY.equals(actionId)) {
+            sendTouchButton(android.view.KeyEvent.KEYCODE_T, pressed);
+        } else if (ACTION_TEAM_SAY.equals(actionId)) {
+            sendTouchButton(android.view.KeyEvent.KEYCODE_Y, pressed);
         } else if (ACTION_MENU.equals(actionId)) {
             sendTouchButton(82, pressed);  // KEYCODE_MENU / Escape toggle
             if (pressed) scheduleImmediateStateRefresh();

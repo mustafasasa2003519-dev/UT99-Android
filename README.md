@@ -124,6 +124,10 @@ The default controller mapping is designed for Android gamepads, OUYA and handhe
 > Button names can differ between Android controllers.  
 > If movement or looking feels wrong, open the in-game controls menu and reassign the affected controls.
 
+### Touchscreen controls
+
+The left movement stick also strafes, and swiping on the right side looks/turns. The gameplay overlay includes Fire, Alt Fire, Jump, Crouch, Next Weapon, Feign Death, Say, and Team Say buttons. Use the on-screen editor to move or resize the buttons.
+
 ---
 
 ## ▣ Game data notes
