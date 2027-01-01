@@ -598,6 +598,7 @@ final class UT99Paths {
         ensureAndroidEnglishLanguageConfig(system);
         ensureAndroidLeanMenuConfig(system);
         ensureAndroidControllerBindingConfig(system); // UT99_ANDROID_CONTROLLER_BINDING_FIX_V117
+        ensureAndroidTouchActionBindings(system);
         ensureAndroidControllerFriendlyKeyNames(system); // UT99_ANDROID_CONTROLLER_KEY_NAMES_V118
         return created;
     }
@@ -717,6 +718,9 @@ final class UT99Paths {
                 "S=MoveBackward\n" +
                 "A=StrafeLeft\n" +
                 "D=StrafeRight\n" +
+                "F=FeignDeath\n" +
+                "T=Talk\n" +
+                "Y=TeamTalk\n" +
                 androidControllerBindingDefaultsV117();
     }
 
@@ -787,6 +791,49 @@ final class UT99Paths {
             Log.i(TAG, "UT99_ANDROID_CONTROLLER_FULL_REMAP_V120 patched AndroidUser.ini controller defaults");
         }
         writeUtf8(marker, "UT99_ANDROID_CONTROLLER_FULL_REMAP_V120_FAST_V1L\n");
+    }
+
+    private static void ensureAndroidTouchActionBindings(File systemDir) throws IOException {
+        if (systemDir == null) return;
+        File userIni = new File(systemDir, "AndroidUser.ini");
+        if (!userIni.isFile() || userIni.length() == 0L) return;
+
+        String text = readUtf8(userIni);
+        String patched = ensureEngineInputBindingDefault(text, "F", "FeignDeath");
+        patched = ensureEngineInputBindingDefault(patched, "T", "Talk");
+        patched = ensureEngineInputBindingDefault(patched, "Y", "TeamTalk");
+        if (!patched.equals(text)) {
+            writeUtf8(userIni, patched);
+            Log.i(TAG, "UT99_ANDROID_TOUCH_ACTION_BINDS_V1 added missing touch action bindings");
+        }
+    }
+
+    private static String ensureEngineInputBindingDefault(String text, String key, String action) {
+        if (text == null) text = "";
+        java.util.regex.Pattern sectionPattern =
+                java.util.regex.Pattern.compile("(?im)^[ \\t]*\\[Engine\\.Input\\][ \\t]*$");
+        java.util.regex.Matcher section = sectionPattern.matcher(text);
+        if (!section.find()) {
+            if (text.length() > 0 && !text.endsWith("\n")) text += "\n";
+            return text + "\n[Engine.Input]\n" + key + "=" + action + "\n";
+        }
+
+        int sectionStart = section.end();
+        java.util.regex.Pattern nextSectionPattern =
+                java.util.regex.Pattern.compile("(?m)^[ \\t]*\\[[^\\]\\r\\n]+\\][ \\t]*$");
+        java.util.regex.Matcher nextSection = nextSectionPattern.matcher(text);
+        nextSection.region(sectionStart, text.length());
+        int sectionEnd = nextSection.find() ? nextSection.start() : text.length();
+        String inputSection = text.substring(sectionStart, sectionEnd);
+        java.util.regex.Pattern bindingPattern = java.util.regex.Pattern.compile(
+                "(?im)^[ \\t]*" + java.util.regex.Pattern.quote(key) + "[ \\t]*=.*$");
+        if (bindingPattern.matcher(inputSection).find()) return text;
+
+        String binding = key + "=" + action + "\n";
+        if (sectionEnd > sectionStart && text.charAt(sectionEnd - 1) != '\n') {
+            binding = "\n" + binding;
+        }
+        return text.substring(0, sectionEnd) + binding + text.substring(sectionEnd);
     }
 
     private static String ensureEngineInputLine(String text, String key, String value, boolean replaceExisting) {
@@ -1224,6 +1271,9 @@ final class UT99Paths {
 "A=StrafeLeft\n" +
 "D=StrafeRight\n" +
 "Space=Jump\n" +
+"F=FeignDeath\n" +
+"T=Talk\n" +
+"Y=TeamTalk\n" +
 "LeftMouse=Fire\n" +
 "RightMouse=AltFire\n" +
 "MouseX=Axis aMouseX Speed=1.0\n" +
